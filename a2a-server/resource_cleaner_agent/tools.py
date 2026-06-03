@@ -20,11 +20,22 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 from datetime import datetime, timezone
+from functools import cached_property
 
-import google.auth.transport.requests
-import google.oauth2.id_token
-
+from google.adk.models import Gemini
 from google.cloud import compute_v1
+from google.genai import Client
+
+
+class GlobalGemini(Gemini):
+  """Utility class to use the global region for the Gemini models."""
+  @cached_property
+  def api_client(self) -> Client:
+    return Client(location="global")
+
+
+GEMINI_MODEL=GlobalGemini(model="gemini-3.5-flash")
+
 
 def get_current_date():
     """Returns the current date in the YYYY-MM-DD format"""
@@ -41,9 +52,3 @@ def stop_vms(instances: list[str]):
     for instance in instances:
         project_id, zone, instance_name = instance.split("/")
         client.stop(project=project_id, zone=zone, instance=instance_name)
-
-
-def get_bearer_token(audience: str) -> str:
-    request = google.auth.transport.requests.Request()
-    token = google.oauth2.id_token.fetch_id_token(request, audience)
-    return token if token else "<unauthenticated>"

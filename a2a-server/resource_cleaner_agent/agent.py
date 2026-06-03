@@ -21,8 +21,11 @@
 # SOFTWARE.
 import os
 
+import google.auth.transport.requests
+import google.oauth2.id_token
+
 from google.adk import Agent
-from google.adk.tools.mcp_tool import MCPToolset
+from google.adk.tools.mcp_tool import McpToolset
 from google.adk.tools.mcp_tool import StreamableHTTPConnectionParams
 
 import resource_cleaner_agent.tools as tools
@@ -30,20 +33,27 @@ import resource_cleaner_agent.tools as tools
 MCP_SERVER_CLOUD_RUN_URL=os.getenv("MCP_SERVER_CLOUD_RUN_URL", "http://localhost:8888")
 
 
-mcp_tool_set = MCPToolset(
+def get_auth_headers(readonly_context=None) -> dict[str, str]:
+    """Returns http headers for authenticating against MCP toolset servers."""
+    request = google.auth.transport.requests.Request()
+    token = google.oauth2.id_token.fetch_id_token(request, MCP_SERVER_CLOUD_RUN_URL)
+    return {"Authorization": f"Bearer {token}"}
+
+
+mcp_tool_set = McpToolset(
     connection_params=StreamableHTTPConnectionParams(
         url=f"{MCP_SERVER_CLOUD_RUN_URL}/",
-        headers={"Authorization": f"Bearer {tools.get_bearer_token(MCP_SERVER_CLOUD_RUN_URL)}"},
-    )
+    ),
+    header_provider=get_auth_headers
 )
 
 
 root_agent = Agent(
-    model="gemini-2.5-flash",
+    model=tools.GEMINI_MODEL,
     name="resource_cleaner_agent",
     instruction=f"""
-    Retrieve *all* resources that have the label "janitor-scheduled" set to a date that
-    is less than or equal to the current date. Stop the resources. And remove the label.
+    Stop *all* vm instances that have the label "janitor-scheduled" set to a date that
+    is less than or equal to the current date. And remove the label.
     """,
     tools=[mcp_tool_set, tools.get_current_date, tools.stop_vms]
 )
